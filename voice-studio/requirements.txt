@@ -1,0 +1,27 @@
+# ============================================================
+# Voice Studio - dependencies
+# Python 3.10+ (tested on 3.14)
+# ============================================================
+
+# --- Audio capture & processing ---
+numpy>=1.26
+scipy>=1.11
+sounddevice>=0.4.6
+noisereduce>=3.0.0
+webrtcvad>=2.0.10
+
+# --- Speech-to-Text: primary (offline, noise-resistant) ---
+faster-whisper>=1.0.0
+
+# --- Speech-to-Text: fallback (online) ---
+SpeechRecognition>=3.10.0
+
+# --- Text-to-Speech (konfirmasi suara) ---
+pyttsx3>=2.90
+
+# --- NLP (intent + tanggal/jam Bahasa Indonesia) ---
+spacy>=3.7.0
+dateparser>=1.2.0
+
+# --- Config & util ---
+PyYAML>=6.0

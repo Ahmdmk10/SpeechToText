@@ -1,0 +1,48 @@
+# ============================================================
+# Voice Studio - Konfigurasi Utama
+# ============================================================
+
+audio:
+  sample_rate: 16000        # 16 kHz cukup untuk speech recognition
+  channels: 1               # mono
+  frame_ms: 30              # durasi per frame (30ms -> 480 sampel @16k)
+  device: null              # null = perangkat default; atau index int
+  dtype: int16
+
+noise:
+  highpass_cutoff: 80          # Hz - buang dengung mesin/AC/getaran
+  max_gate_strength: 0.85      # kekuatan anti-noise maksimum saat ramai
+  min_gate_strength: 0.08      # kekuatan minimum saat sepi
+  snr_quiet_db: 25.0           # dB - di atas ini = lingkungan sepi
+  snr_noisy_db: 12.0           # dB - di bawah ini = lingkungan ramai
+  profile_hist_seconds: 10  # jendela histogram noise floor
+  noise_floor_percentile: 20
+
+vad:
+  margin_db: 12.0           # threshold = noise_floor + margin
+  min_speech_ms: 300
+  silence_end_ms: 800       # diam 0.8 detik -> segmen selesai
+  max_segment_ms: 15000     # paksa potong jika bicara sangat panjang
+
+stt:
+  primary: whisper
+  whisper_model: small      # tiny | base | small | medium
+  whisper_device: auto      # auto | cpu | cuda
+  whisper_threads: 4
+  whisper_beam_size: 5
+  fallback: google          # google (butuh internet)
+  confidence_threshold: 0.60  # jika Whisper ragu di bawah ini -> coba Google
+  google_language: id-ID
+
+tts:
+  enabled: true
+  language: id
+
+nlp:
+  language: id
+  spacy_model: id_core_news_sm
+
+storage:
+  db_path: data/voice_studio.db
+
+tts_lang: id

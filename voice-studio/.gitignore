@@ -1,0 +1,25 @@
+# --- Artefak runtime (SEKALI LAGI: model BESAR TIDAK masuk repo!) ---
+data/*.db
+data/*.wav
+data/recordings/
+*.log
+
+# --- Python ---
+__pycache__/
+*.pyc
+.venv/
+venv/
+env/
+
+# --- Tooling ---
+.idea/
+.vscode/
+.DS_Store
+
+# --- Model offline (BIG - unduh saat run pertama) ---
+*.bin
+models/
+~/.cache/huggingface/
+
+# --- Test artifacts ---
+.pytest_cache/
