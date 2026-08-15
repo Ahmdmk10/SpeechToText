@@ -1,8 +1,6 @@
-"""
-Database — SQLite CRUD untuk jadwal dan catatan.
 
-Semua query menggunakan parameterized statement.
-Path DB dikonfigurasi lewat config.yaml → storage.db_path.
+"""
+Database — SQLite (utama, offline-first) + sync opsional ke Supabase.
 """
 
 from __future__ import annotations
@@ -22,14 +20,30 @@ _DEFAULT_DB = os.path.join(
 
 
 class Database:
-    """Thread-safe SQLite wrapper dengan connection-per-thread."""
+    """SQLite sebagai sumber utama, dengan opsi sync background ke Supabase."""
 
-    def __init__(self, db_path: Optional[str] = None) -> None:
+    def __init__(
+        self,
+        db_path: Optional[str] = None,
+        supabase_url: Optional[str] = None,
+        supabase_key: Optional[str] = None,
+    ) -> None:
         self.db_path = db_path or _DEFAULT_DB
         self._local = threading.local()
         self._lock = threading.Lock()
         os.makedirs(os.path.dirname(self.db_path) or ".", exist_ok=True)
         self._init_schema()
+
+        self._sync_client = None
+        supabase_url = supabase_url or os.environ.get("SUPABASE_URL")
+        supabase_key = supabase_key or os.environ.get("SUPABASE_KEY")
+        if supabase_url and supabase_key:
+            try:
+                from supabase import create_client
+                self._sync_client = create_client(supabase_url, supabase_key)
+                log.info("Supabase sync aktif")
+            except Exception as exc:
+                log.warning("Supabase sync gagal diinisialisasi: %s", exc)
 
     @property
     def conn(self) -> sqlite3.Connection:
@@ -53,7 +67,8 @@ class Database:
                     jam_selesai TEXT    DEFAULT '',
                     lokasi      TEXT    DEFAULT '',
                     penting     INTEGER DEFAULT 0,
-                    dibuat_at   TEXT    DEFAULT (datetime('now','localtime'))
+                    dibuat_at   TEXT    DEFAULT (datetime('now','localtime')),
+                    synced      INTEGER DEFAULT 0
                 );
                 CREATE TABLE IF NOT EXISTS catatan (
                     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -61,7 +76,8 @@ class Database:
                     isi         TEXT    NOT NULL DEFAULT '',
                     tag         TEXT    DEFAULT '',
                     dibuat_at   TEXT    DEFAULT (datetime('now','localtime')),
-                    diubah_at   TEXT    DEFAULT (datetime('now','localtime'))
+                    diubah_at   TEXT    DEFAULT (datetime('now','localtime')),
+                    synced      INTEGER DEFAULT 0
                 );
                 CREATE TABLE IF NOT EXISTS settings (
                     key   TEXT PRIMARY KEY,
@@ -70,9 +86,18 @@ class Database:
             """)
             self.conn.commit()
 
-    # ------------------------------------------------------------------
-    # CRUD Jadwal
-    # ------------------------------------------------------------------
+    def _sync_background(self, table: str, data: dict) -> None:
+        if self._sync_client is None:
+            return
+
+        def _do_sync():
+            try:
+                self._sync_client.table(table).insert(data).execute()
+            except Exception as exc:
+                log.warning("Sync ke Supabase gagal (data tetap aman di lokal): %s", exc)
+
+        threading.Thread(target=_do_sync, daemon=True).start()
+
     def add_jadwal(
         self, judul: str, tanggal: date,
         jam_mulai: Optional[str] = None,
@@ -87,7 +112,14 @@ class Database:
                 (judul, tanggal.isoformat(), jam_mulai or "", lokasi or "", deskripsi),
             )
             self.conn.commit()
-            return c.lastrowid  # type: ignore
+            new_id = c.lastrowid
+
+        self._sync_background("jadwal", {
+            "judul": judul, "tanggal": tanggal.isoformat(),
+            "jam_mulai": jam_mulai or "", "lokasi": lokasi or "",
+            "deskripsi": deskripsi,
+        })
+        return new_id
 
     def list_jadwal(
         self, from_date: Optional[date] = None,
@@ -124,9 +156,6 @@ class Database:
             self.conn.commit()
             return cur.rowcount > 0
 
-    # ------------------------------------------------------------------
-    # CRUD Catatan (Notebook)
-    # ------------------------------------------------------------------
     def add_catatan(self, judul: str, isi: str = "", tag: str = "") -> int:
         with self._lock:
             cur = self.conn.execute(
@@ -134,7 +163,12 @@ class Database:
                 (judul, isi, tag),
             )
             self.conn.commit()
-            return cur.lastrowid  # type: ignore
+            new_id = cur.lastrowid
+
+        self._sync_background("catatan", {
+            "judul": judul, "isi": isi, "tag": tag,
+        })
+        return new_id
 
     def list_catatan(
         self, search: Optional[str] = None, tag: Optional[str] = None
@@ -171,9 +205,6 @@ class Database:
             self.conn.commit()
             return cur.rowcount > 0
 
-    # ------------------------------------------------------------------
-    # Settings
-    # ------------------------------------------------------------------
     def get_setting(self, key: str, default: str = "") -> str:
         row = self.conn.execute(
             "SELECT value FROM settings WHERE key=?", (key,)
