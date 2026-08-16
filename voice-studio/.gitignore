@@ -4,12 +4,17 @@ data/*.wav
 data/recordings/
 *.log
 
+# --- Output transkripsi fitur Speech-to-Text ---
+hasil_transkrip/
+
 # --- Python ---
 __pycache__/
 *.pyc
 .venv/
 venv/
 env/
+source/
+.ven/
 
 # --- Tooling ---
 .idea/

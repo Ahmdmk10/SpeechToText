@@ -25,3 +25,7 @@ dateparser>=1.2.0
 
 # --- Config & util ---
 PyYAML>=6.0
+
+# --- Fitur CLI lanjutan ---
+soundfile>=0.12         # baca file audio (transkripsi file)
+fpdf2>=2.7              # ekspor PDF

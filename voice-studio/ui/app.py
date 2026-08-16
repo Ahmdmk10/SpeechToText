@@ -76,7 +76,7 @@ class VoiceStudioApp:
         mf.grid(row=0, column=0, sticky="ew", pady=(0, 5))
         self._vu_canvas = tk.Canvas(mf, height=30, bg="black", highlightthickness=0)
         self._vu_canvas.pack(fill=tk.X, padx=5)
-        self._vu_bar = self._vu_canvas.create_rectangle(0, 0, 2, 28, fill="lime", anchor=tk.NW)
+        self._vu_bar = self._vu_canvas.create_rectangle(0, 0, 2, 28, fill="lime")
 
         ir = ttk.Frame(mf)
         ir.pack(fill=tk.X, padx=5, pady=2)
