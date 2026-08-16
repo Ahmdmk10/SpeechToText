@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Statistik — Voice Studio{% endblock %}
+{% block content %}
+    <h2>📊 Statistik</h2>
+
+    <div class="flex">
+        <div class="card" style="flex:1">
+            <div class="big">{{ n_note }}</div>
+            <label>Catatan</label>
+        </div>
+        <div class="card" style="flex:1">
+            <div class="big">{{ n_jadwal }}</div>
+            <label>Jadwal</label>
+        </div>
+    </div>
+
+    {% if top_tags %}
+    <div class="card">
+        <h3>🏷️ Tag terpopuler</h3>
+        {% for tag, cnt in top_tags %}
+            <span class="note" style="display:inline-block; margin:4px">{{ tag }} ({{ cnt }})</span>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="card">
+        <h3>Cari Catatan</h3>
+        <form method="get" action="/statistik">
+            <div class="flex">
+                <input type="text" name="q" placeholder="Kata kunci..." value="{{ q or '' }}">
+                <button type="submit">Cari</button>
+            </div>
+        </form>
+        {% if q %}
+            {% if results %}
+                <p>{{ results|length }} hasil untuk "<strong>{{ q }}</strong>":</p>
+                {% for r in results %}
+                <div class="note">
+                    <div class="meta">[{{ r.id }}]</div>
+                    <strong>{{ r.judul or "(tanpa judul)" }}</strong>
+                    <p>{{ r.isi }}</p>
+                </div>
+                {% endfor %}
+            {% else %}
+                <p>Tidak ada catatan yang cocok dengan "{{ q }}".</p>
+            {% endif %}
+        {% endif %}
+    </div>
+{% endblock %}

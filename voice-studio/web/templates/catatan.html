@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Catatan — Voice Studio{% endblock %}
+{% block content %}
+    <h2>📓 Catatan</h2>
+
+    <div class="card">
+        <h3>Tambah Catatan</h3>
+        <form method="post" action="/catatan">
+            <label>Judul</label>
+            <input type="text" name="judul" placeholder="Judul catatan">
+            <label>Isi</label>
+            <textarea name="isi" rows="3" placeholder="Isi catatan"></textarea>
+            <label>Tag (opsional)</label>
+            <input type="text" name="tag" placeholder="mis. tugas">
+            <button type="submit">Simpan Catatan</button>
+        </form>
+    </div>
+
+    <form method="get" action="/statistik">
+        <div class="card">
+            <h3>Cari Catatan</h3>
+            <div class="flex">
+                <input type="text" name="q" placeholder="Kata kunci...">
+                <button type="submit">Cari</button>
+            </div>
+        </div>
+    </form>
+
+    {% if notes %}
+        {% for n in notes %}
+        <div class="note">
+            <div class="meta">[{{ n.id }}] · {{ n.dibuat_at }}{% if n.tag %} · 🏷️ {{ n.tag }}{% endif %}</div>
+            <strong>{{ n.judul or "(tanpa judul)" }}</strong>
+            <p>{{ n.isi }}</p>
+            <div class="flex">
+                <details style="flex:1">
+                    <summary class="link">✏️ Edit</summary>
+                    <form method="post" action="/catatan/{{ n.id }}/edit" style="margin-top:8px">
+                        <label>Judul</label>
+                        <input type="text" name="judul" value="{{ n.judul }}">
+                        <label>Isi</label>
+                        <textarea name="isi" rows="3">{{ n.isi }}</textarea>
+                        <label>Tag</label>
+                        <input type="text" name="tag" value="{{ n.tag }}">
+                        <button type="submit">Perbarui</button>
+                    </form>
+                </details>
+                <form method="post" action="/catatan/{{ n.id }}/delete" onsubmit="return confirm('Hapus catatan ini?')">
+                    <button class="danger" type="submit">🗑️ Hapus</button>
+                </form>
+            </div>
+        </div>
+        {% endfor %}
+    {% else %}
+        <div class="card">Belum ada catatan. Tambahkan yang pertama di atas.</div>
+    {% endif %}
+{% endblock %}

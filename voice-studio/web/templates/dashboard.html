@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Voice Studio{% endblock %}
+{% block content %}
+    <h2>Dashboard</h2>
+    <div class="card">
+        <p>Selamat datang di <strong>Voice Studio</strong> — Speech-to-Text, Notebook &amp; Jadwal.</p>
+    </div>
+
+    <div class="flex">
+        <div class="card" style="flex:1">
+            <div class="big">{{ n_note }}</div>
+            <label>Total Catatan</label>
+        </div>
+        <div class="card" style="flex:1">
+            <div class="big">{{ n_jadwal }}</div>
+            <label>Total Jadwal</label>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Menu Cepat</h3>
+        <p><a class="link" href="/catatan">📓 Kelola Catatan</a> — tambah, edit, hapus, cari</p>
+        <p><a class="link" href="/jadwal">📅 Kelola Jadwal</a> — tambah &amp; lihat pengingat</p>
+        <p><a class="link" href="/statistik">📊 Statistik</a> — ringkasan &amp; pencarian</p>
+        <p><a class="link" href="/stt">🎤 Speech to Text</a> — rekam suara jadi teks</p>
+    </div>
+{% endblock %}

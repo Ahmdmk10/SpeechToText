@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Speech to Text — Voice Studio{% endblock %}
+{% block content %}
+    <h2>🎤 Speech to Text</h2>
+
+    <div class="card">
+        <p>Klik <strong>Mulai Rekam</strong>, bicaralah ke mikrofon, lalu <strong>Berhenti</strong>. Hasil transkrip akan otomatis dikirim ke server untuk diproses (Whisper offline).</p>
+        <div class="flex">
+            <button id="btnStart">🔴 Mulai Rekam</button>
+            <button id="btnStop" class="secondary" disabled>⏹️ Berhenti</button>
+        </div>
+        <p id="status" class="meta" style="margin-top:10px">Mikrofon belum aktif.</p>
+    </div>
+
+    <div class="card">
+        <h3>Hasil Transkrip</h3>
+        <textarea id="result" rows="5" placeholder="Hasil transkrip akan muncul di sini..." readonly></textarea>
+        <div class="flex" style="margin-top:10px">
+            <button id="btnSaveNote" class="secondary" disabled>📓 Simpan sebagai Catatan</button>
+            <button id="btnDownload">💾 Download .txt</button>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='recoder.js') }}"></script>
+{% endblock %}

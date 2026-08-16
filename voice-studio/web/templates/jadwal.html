@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Jadwal — Voice Studio{% endblock %}
+{% block content %}
+    <h2>📅 Jadwal / Pengingat</h2>
+
+    <div class="card">
+        <h3>Tambah Jadwal</h3>
+        <form method="post" action="/jadwal">
+            <label>Judul</label>
+            <input type="text" name="judul" required placeholder="mis. Rapat tim">
+            <div class="flex">
+                <div>
+                    <label>Tanggal</label>
+                    <input type="date" name="tanggal">
+                </div>
+                <div>
+                    <label>Jam mulai (opsional)</label>
+                    <input type="time" name="jam_mulai">
+                </div>
+            </div>
+            <label>Lokasi (opsional)</label>
+            <input type="text" name="lokasi" placeholder="mis. Kantor">
+            <label>Deskripsi (opsional)</label>
+            <input type="text" name="deskripsi">
+            <button type="submit">Simpan Jadwal</button>
+        </form>
+        <p><small>Tips: tambahkan cepat lewat <a class="link" href="/stt">Speech to Text</a>, mis. ucapkan "rapat Senin jam 2 sore di kantor".</small></p>
+    </div>
+
+    {% if jadwals %}
+        {% for j in jadwals %}
+        <div class="note">
+            <div class="meta">[{{ j.id }}] · {{ j.tanggal }} · {{ j.jam_mulai or "--:--" }}</div>
+            <strong>{{ j.judul }}</strong>
+            {% if j.lokasi %} <p>📍 {{ j.lokasi }}</p>{% endif %}
+            {% if j.deskripsi %} <p>{{ j.deskripsi }}</p>{% endif %}
+            <form method="post" action="/jadwal/{{ j.id }}/delete" onsubmit="return confirm('Hapus jadwal ini?')">
+                <button class="danger" type="submit">🗑️ Hapus</button>
+            </form>
+        </div>
+        {% endfor %}
+    {% else %}
+        <div class="card">Belum ada jadwal.</div>
+    {% endif %}
+{% endblock %}

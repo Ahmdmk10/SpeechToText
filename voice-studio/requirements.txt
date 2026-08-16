@@ -29,3 +29,6 @@ PyYAML>=6.0
 # --- Fitur CLI lanjutan ---
 soundfile>=0.12         # baca file audio (transkripsi file)
 fpdf2>=2.7              # ekspor PDF
+
+# --- Web app ---
+Flask>=3.0
