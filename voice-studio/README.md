@@ -53,3 +53,16 @@ Mic → 30ms frame → RMS/SNR → Noise Profile
    → Intent ("jadwal"/"catatan") → dateparser tanggal/jam ID
    → Konfirmasi suara → SQLite → GUI
 ```
+
+## Fitur Media — Transkripsi YouTube & Ekstraksi File
+
+Halaman **/media** menerima dua jenis input:
+
+| Input | Proses | Hasil |
+|---|---|---|
+| Link YouTube (video / stream selesai / VOD) | Coba ambil **subtitle** yang sudah ada (instan) → jika tidak ada, **download audio** (yt-dlp) → transkripsi **faster-whisper** lokal | Teks transkrip + link sumber |
+| File PDF / DOCX / PPTX / TXT / MD | **Ekstraksi teks** (PyMuPDF / python-docx / python-pptx). PDF hasil scan otomatis di-**OCR** (pytesseract, butuh binary `tesseract`) | Teks file + file asli tersimpan |
+
+- Transkripsi YouTube berjalan **di latar belakang** (status: `menunggu → proses → selesai/gagal`)
+- Teks hasil ikut **tercari** dan **terekspor** bersama catatan & jadwal (TXT/PDF)
+- Audio hasil download bersifat sementara (folder `data/uploads/` hanya untuk file asli)

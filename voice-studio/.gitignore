@@ -7,6 +7,9 @@ data/recordings/
 # --- Output transkripsi fitur Speech-to-Text ---
 hasil_transkrip/
 
+# --- File upload fitur Media ---
+data/uploads/
+
 # --- Python ---
 __pycache__/
 *.pyc

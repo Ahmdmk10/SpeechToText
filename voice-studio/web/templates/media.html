@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Media — Voice Studio{% endblock %}
+{% block content %}
+    <h2>📚 Media — YouTube &amp; File</h2>
+
+    <div class="card">
+        <h3>🎞️ Transkripsi Link YouTube</h3>
+        <p class="meta">Tempel link video YouTube atau stream yang sudah selesai (VOD).
+        Jika video punya subtitle, teks diambil instan. Jika tidak, audio diunduh lalu
+        ditranskripsi Whisper di latar belakang.</p>
+        <form method="post" action="/media/youtube">
+            <input type="text" name="link" placeholder="https://www.youtube.com/watch?v=...">
+            <button type="submit">Transkripsi Video</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <h3>📄 Upload File (PDF / DOCX / PPTX / TXT / MD)</h3>
+        <p class="meta">Teks dari file diekstrak otomatis. PDF hasil scan butuh
+        Tesseract (OCR) terpasang di sistem.</p>
+        <form method="post" action="/media/file" enctype="multipart/form-data">
+            <input type="file" name="file" accept=".pdf,.docx,.doc,.pptx,.txt,.md">
+            <button type="submit">Ekstrak Teks</button>
+        </form>
+    </div>
+
+    {% if items %}
+        {% for m in items %}
+        <div class="note">
+            <div class="meta">[{{ m.id }}] {{ m.jenis|upper }} · {{ m.dibuat_at }} ·
+                <b class="st-{{ m.status }}">{{ m.status }}</b></div>
+            {% if m.link_url %}
+                <strong><a class="link" href="{{ m.link_url }}" target="_blank">🔗 {{ m.judul or m.link_url }}</a></strong>
+            {% else %}
+                <strong>📄 {{ m.judul or "(tanpa judul)" }}</strong>
+            {% endif %}
+            {% if m.pesan %}<p class="meta">ℹ️ {{ m.pesan }}</p>{% endif %}
+
+            {% if m.status in ("menunggu", "proses") %}
+                <p class="meta" id="st-{{ m.id }}">memeriksa status…</p>
+            {% endif %}
+
+            {% if m.isi %}
+                <details>
+                    <summary class="link">👁️ Lihat teks/transkrip</summary>
+                    <pre style="white-space:pre-wrap; background:#0f172a; padding:10px; border-radius:6px; font-size:0.85rem; max-height:300px; overflow:auto;">{{ m.isi }}</pre>
+                </details>
+            {% endif %}
+
+            <div class="flex" style="margin-top:8px">
+                {% if m.filepath %}
+                    <a class="link" href="/media/{{ m.id }}/file">⬇️ Unduh file asli</a>
+                {% endif %}
+                <form method="post" action="/media/{{ m.id }}/delete" onsubmit="return confirm('Hapus media ini?')">
+                    <button class="danger" type="submit">🗑️ Hapus</button>
+                </form>
+            </div>
+        </div>
+        {% endfor %}
+    {% else %}
+        <div class="card">Belum ada media. Tambahkan link YouTube atau upload file di atas.</div>
+    {% endif %}
+
+<script>
+async function pollStatus(id){
+    const el = document.getElementById('st-'+id);
+    if(!el) return;
+    try{
+        const r = await fetch('/media/'+id+'/status');
+        const j = await r.json();
+        if(j.ok){
+            el.textContent = 'status: '+j.status+(j.pesan ? ' · '+j.pesan : '');
+            if(j.status==='selesai' || j.status==='gagal'){ setTimeout(()=>location.reload(), 1500); return; }
+        }
+    }catch(e){}
+    setTimeout(()=>pollStatus(id), 4000);
+}
+{% for m in items %}{% if m.status in ("menunggu", "proses") %}pollStatus({{ m.id }});
+{% endif %}{% endfor %}
+</script>
+{% endblock %}

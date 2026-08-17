@@ -83,6 +83,18 @@ class Database:
                     key   TEXT PRIMARY KEY,
                     value TEXT
                 );
+                CREATE TABLE IF NOT EXISTS media (
+                    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                    jenis     TEXT    NOT NULL,          -- 'youtube' | 'file'
+                    judul     TEXT    DEFAULT '',
+                    isi       TEXT    DEFAULT '',        -- teks hasil transkrip/ekstraksi
+                    link_url  TEXT    DEFAULT '',
+                    filename  TEXT    DEFAULT '',
+                    filepath  TEXT    DEFAULT '',        -- path file asli yang disimpan
+                    status    TEXT    DEFAULT 'selesai', -- menunggu | proses | selesai | gagal
+                    pesan     TEXT    DEFAULT '',
+                    dibuat_at TEXT    DEFAULT (datetime('now','localtime'))
+                );
             """)
             self.conn.commit()
 
@@ -202,6 +214,67 @@ class Database:
     def delete_catatan(self, id: int) -> bool:
         with self._lock:
             cur = self.conn.execute("DELETE FROM catatan WHERE id=?", (id,))
+            self.conn.commit()
+            return cur.rowcount > 0
+
+    # ------------------------------------------------------------------
+    # Media — link YouTube + file (PDF/DOCX/PPTX/TXT)
+    # ------------------------------------------------------------------
+    def add_media(
+        self,
+        jenis: str,
+        judul: str = "",
+        isi: str = "",
+        link_url: str = "",
+        filename: str = "",
+        filepath: str = "",
+        status: str = "selesai",
+        pesan: str = "",
+    ) -> int:
+        with self._lock:
+            cur = self.conn.execute(
+                "INSERT INTO media (jenis, judul, isi, link_url, filename, filepath, status, pesan) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (jenis, judul, isi, link_url, filename, filepath, status, pesan),
+            )
+            self.conn.commit()
+            return cur.lastrowid
+
+    def list_media(
+        self,
+        search: Optional[str] = None,
+        jenis: Optional[str] = None,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        query = "SELECT * FROM media WHERE 1=1"
+        params: list[str] = []
+        if search:
+            query += " AND (judul LIKE ? OR isi LIKE ?)"
+            params.extend([f"%{search}%", f"%{search}%"])
+        if jenis:
+            query += " AND jenis = ?"
+            params.append(jenis)
+        query += " ORDER BY dibuat_at DESC, id DESC LIMIT ?"
+        params.append(str(limit))
+        return [dict(r) for r in self.conn.execute(query, params).fetchall()]
+
+    def get_media(self, id: int) -> Optional[dict[str, Any]]:
+        row = self.conn.execute("SELECT * FROM media WHERE id=?", (id,)).fetchone()
+        return dict(row) if row else None
+
+    def update_media(self, id: int, **fields: Any) -> bool:
+        if not fields:
+            return False
+        sets = ", ".join(f"{k}=?" for k in fields)
+        vals = list(fields.values()) + [id]
+        with self._lock:
+            cur = self.conn.execute(f"UPDATE media SET {sets} WHERE id=?", vals)
+            self.conn.commit()
+            return cur.rowcount > 0
+
+    def delete_media(self, id: int) -> bool:
+        with self._lock:
+            cur = self.conn.execute("DELETE FROM media WHERE id=?", (id,))
             self.conn.commit()
             return cur.rowcount > 0
 

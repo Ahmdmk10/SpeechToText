@@ -13,6 +13,7 @@ import logging
 import os
 import sys
 import tempfile
+import threading
 from datetime import date, datetime
 
 import yaml
@@ -28,6 +29,8 @@ if BASE_DIR not in sys.path:
 from core.storage.database import Database
 from core.stt.engine import STTEngine
 from core.nlp.date_parser import parse_schedule
+from core.media.youtube import is_youtube_url
+from core.media.files import extract_text, save_upload, UnsupportedFileError
 
 logging.basicConfig(level=logging.INFO)
 
@@ -49,6 +52,9 @@ def _load_config() -> dict:
 config = _load_config()
 db = Database()
 stt = STTEngine(config, lazy=True)
+
+log = logging.getLogger(__name__)
+UPLOAD_DIR = os.path.join(BASE_DIR, "data", "uploads")
 
 
 # ------------------------------------------------------------------ #
@@ -74,7 +80,8 @@ def _parse_tanggal(raw: str) -> date:
 def dashboard():
     return render_template("dashboard.html",
                            n_note=len(db.list_catatan()),
-                           n_jadwal=len(db.list_jadwal()))
+                           n_jadwal=len(db.list_jadwal()),
+                           n_media=len(db.list_media()))
 
 
 # ------------------------------------------------------------------ #
@@ -260,6 +267,122 @@ def api_stt():
 
 
 # ------------------------------------------------------------------ #
+# Media — link YouTube & file (PDF/DOCX/PPTX/TXT)
+# ------------------------------------------------------------------ #
+@app.route("/media")
+def media_page():
+    return render_template("media.html", items=db.list_media())
+
+
+def _proses_youtube_background(mid: int, url: str) -> None:
+    """Transkripsi YouTube di thread latar agar request HTTP tidak menggantung."""
+    from core.media.youtube import transcribe_youtube
+
+    try:
+        db.update_media(mid, status="proses", pesan="Menyiapkan…")
+
+        def _status(stage: str, msg: str) -> None:
+            db.update_media(mid, status="proses", pesan=f"{stage}: {msg}")
+
+        with tempfile.TemporaryDirectory(prefix="ytaudio_") as tmp:
+            res = transcribe_youtube(url, stt, tmp, on_status=_status)
+
+        isi = (res.get("isi") or "").strip()
+        if not isi:
+            raise RuntimeError("Tidak ada teks yang berhasil ditranskripsi.")
+        judul = (res.get("judul") or "").strip() or url
+        db.update_media(mid, status="selesai", judul=judul, isi=isi,
+                        pesan=f"Selesai via {res.get('metode', '')}")
+    except Exception as exc:
+        log.exception("Gagal transkripsi YouTube media id=%s", mid)
+        db.update_media(mid, status="gagal", pesan=str(exc)[:300])
+
+
+@app.route("/media/youtube", methods=["POST"])
+def media_youtube():
+    url = (request.form.get("link") or "").strip()
+    if not url:
+        flash("Link YouTube tidak boleh kosong.", "error")
+        return redirect(url_for("media_page"))
+    if not is_youtube_url(url):
+        flash("Link bukan URL YouTube yang valid.", "error")
+        return redirect(url_for("media_page"))
+
+    mid = db.add_media(jenis="youtube", judul="(memproses…)",
+                       link_url=url, status="menunggu",
+                       pesan="Dalam antrean. Transkripsi berjalan di latar belakang.")
+    threading.Thread(target=_proses_youtube_background,
+                     args=(mid, url), daemon=True).start()
+    flash("✅ Transkripsi YouTube dimulai di latar belakang. Cek status di daftar.")
+    return redirect(url_for("media_page"))
+
+
+@app.route("/media/file", methods=["POST"])
+def media_file():
+    f = request.files.get("file")
+    if f is None or not (f.filename or "").strip():
+        flash("Pilih file terlebih dahulu.", "error")
+        return redirect(url_for("media_page"))
+
+    try:
+        path, original = save_upload(f, UPLOAD_DIR)
+    except UnsupportedFileError as exc:
+        flash(f"❌ {exc}", "error")
+        return redirect(url_for("media_page"))
+
+    try:
+        isi = extract_text(path)
+    except Exception as exc:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        flash(f"❌ Gagal mengekstrak teks: {exc}", "error")
+        return redirect(url_for("media_page"))
+
+    db.add_media(jenis="file", judul=original, isi=isi,
+                 filename=original, filepath=path,
+                 status="selesai", pesan="Ekstraksi teks selesai.")
+    if isi.strip():
+        flash(f"✅ File '{original}' disimpan & teks berhasil diekstrak.")
+    else:
+        flash(f"⚠️ File '{original}' disimpan, tapi tidak ada teks yang bisa diekstrak.")
+    return redirect(url_for("media_page"))
+
+
+@app.route("/media/<int:mid>/file")
+def media_file_download(mid: int):
+    m = db.get_media(mid)
+    if not m or not m.get("filepath") or not os.path.isfile(m["filepath"]):
+        flash("File asli tidak ditemukan.", "error")
+        return redirect(url_for("media_page"))
+    return send_file(m["filepath"], as_attachment=True,
+                     download_name=m.get("filename") or os.path.basename(m["filepath"]))
+
+
+@app.route("/media/<int:mid>/delete", methods=["POST"])
+def media_delete(mid: int):
+    m = db.get_media(mid)
+    if m and m.get("filepath") and os.path.isfile(m["filepath"]):
+        try:
+            os.remove(m["filepath"])
+        except OSError:
+            pass
+    db.delete_media(mid)
+    flash("🗑️ Media dihapus.")
+    return redirect(url_for("media_page"))
+
+
+@app.route("/media/<int:mid>/status")
+def media_status(mid: int):
+    m = db.get_media(mid)
+    if not m:
+        return jsonify({"ok": False, "error": "not found"}), 404
+    return jsonify({"ok": True, "status": m.get("status", ""),
+                    "pesan": m.get("pesan", "")})
+
+
+# ------------------------------------------------------------------ #
 # Ekspor TXT / PDF
 # ------------------------------------------------------------------ #
 def _export_txt() -> str:
@@ -274,6 +397,15 @@ def _export_txt() -> str:
     for j in db.list_jadwal():
         buf.write(f"[{j['id']}] {j['tanggal']} {j['jam_mulai'] or '--:--'}  {j['judul']}\n")
         buf.write(f"  Lokasi: {j.get('lokasi') or '-'}\n\n")
+    buf.write("\n=== MEDIA (YOUTUBE & FILE) ===\n")
+    for m in db.list_media():
+        buf.write(f"[{m['id']}] {m['judul'] or '(tanpa judul)'}  [{m['jenis']}/{m['status']}]\n")
+        if m.get("link_url"):
+            buf.write(f"  Sumber: {m['link_url']}\n")
+        if m.get("filename"):
+            buf.write(f"  File: {m['filename']}\n")
+        if m.get("isi"):
+            buf.write(f"  Isi: {m['isi'][:500]}\n\n")
     return buf.getvalue()
 
 
@@ -283,6 +415,7 @@ def _export_pdf(path: str) -> None:
 
     catatans = db.list_catatan()
     jadwals = db.list_jadwal()
+    medias = db.list_media()
     pdf = FPDF()
     pdf.set_auto_page_break(auto=True, margin=15)
     pdf.add_page()
@@ -310,6 +443,24 @@ def _export_pdf(path: str) -> None:
                              f"{_sanitasi_latin(j['judul'])}", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
         if j.get("lokasi"):
             pdf.multi_cell(0, 5, "   Lokasi: " + _sanitasi_latin(j["lokasi"]),
+                           new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.ln(1)
+    pdf.ln(3)
+    pdf.set_font("Helvetica", "B", 13)
+    pdf.multi_cell(0, 7, f"MEDIA ({len(medias)})", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.set_font("Helvetica", "", 10)
+    for m in medias:
+        pdf.multi_cell(0, 5, f"[{m['id']}] {_sanitasi_latin(m['judul'] or '(tanpa judul)')}  "
+                             f"[{m['jenis']}/{m['status']}]",
+                       new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        if m.get("link_url"):
+            pdf.multi_cell(0, 5, "   Sumber: " + _sanitasi_latin(m["link_url"]),
+                           new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        if m.get("filename"):
+            pdf.multi_cell(0, 5, "   File: " + _sanitasi_latin(m["filename"]),
+                           new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        if m.get("isi"):
+            pdf.multi_cell(0, 5, "   " + _sanitasi_latin(m["isi"][:500]),
                            new_x=XPos.LMARGIN, new_y=YPos.NEXT)
         pdf.ln(1)
     pdf.output(path)

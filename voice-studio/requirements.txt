@@ -32,3 +32,11 @@ fpdf2>=2.7              # ekspor PDF
 
 # --- Web app ---
 Flask>=3.0
+
+# --- Fitur Media: transkripsi YouTube + ekstraksi file ---
+yt-dlp>=2024.6.0           # unduh audio dari link YouTube
+youtube-transcript-api>=1.0.0  # jalur cepat: ambil subtitle yg sudah ada
+PyMuPDF>=1.24.0            # teks PDF + render halaman utk OCR (tanpa ffmpeg/poppler)
+python-docx>=1.1.0         # baca file .docx
+python-pptx>=1.0.0         # baca file .pptx
+pytesseract>=0.3.10        # OCR PDF hasil scan (butuh binary tesseract di OS)
