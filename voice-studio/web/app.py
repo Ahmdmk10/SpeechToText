@@ -490,5 +490,18 @@ def ekspor(fmt: str):
 
 
 if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 5001))
-    app.run(debug=True, host="127.0.0.1", port=port)
+    port = int(os.environ.get("PORT", "5001"))
+    host = os.environ.get("HOST", "0.0.0.0")
+    debug = os.environ.get("DEBUG", "").lower() in ("1", "true", "yes", "on")
+    # Mikrofon di browser butuh "secure context" (HTTPS atau localhost).
+    # Untuk diakses dari tablet via HTTP LAN, aktifkan SSL=1 (sertifikat mandiri).
+    ssl = os.environ.get("SSL", "").lower() in ("1", "true", "yes", "on")
+    ssl_ctx = None
+    if ssl:
+        cert = os.environ.get("SSL_CERT", os.path.join(BASE_DIR, "web", "cert.pem"))
+        key = os.environ.get("SSL_KEY", os.path.join(BASE_DIR, "web", "key.pem"))
+        ssl_ctx = (cert, key)
+    scheme = "https" if ssl else "http"
+    print(f"🌐 Voice Studio web app: {scheme}://{host}:{port}")
+    app.run(debug=debug, host=host, port=port,
+            ssl_context=ssl_ctx, use_reloader=False)

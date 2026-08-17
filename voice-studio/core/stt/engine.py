@@ -1,10 +1,10 @@
 """
-STTEngine — speech-to-text dengan strategi ganda:
+STTEngine — speech-to-text dengan strategi ganda & engine yang bisa dibalik:
 
-PRIMER  : faster-whisper (offline) — model dilatih di lingkungan bising,
-          sangat tahan keramaian. Beri skor `avg_logprob`.
-FALLBACK: Google Speech Recognition API (online) — dipanggil bila Whisper
-          ragu (avg_logprob di bawah threshold) ATAU Whisper gagal.
+- primary = "google"  (default): Google Speech API dulu (akurat utk id-ID,
+  butuh internet). Kalau offline/gagal -> faster-whisper sebagai cadangan.
+- primary = "whisper": faster-whisper offline dulu; Google dipanggil bila
+  Whisper ragu (avg_logprob di bawah threshold) ATAU Whisper gagal.
 
 Pemanggilan Whisper/Google bisa lambat; controller wajib memanggil
 transcribe() dari worker/executor, bukan dari thread UI.
@@ -49,10 +49,14 @@ def has_internet(host: str = "8.8.8.8", timeout: float = 2.0) -> bool:
 class STTEngine:
     def __init__(self, config: dict, lazy: bool = True) -> None:
         stt_cfg = config.get("stt", {})
+        self.primary = str(stt_cfg.get("primary", "google")).strip().lower()
+        self.fallback = str(stt_cfg.get("fallback", "whisper")).strip().lower()
         self.whisper_model_name = stt_cfg.get("whisper_model", "small")
         self.whisper_device = stt_cfg.get("whisper_device", "auto")
         self.whisper_threads = int(stt_cfg.get("whisper_threads", 4))
         self.beam_size = int(stt_cfg.get("whisper_beam_size", 5))
+        self.whisper_vad_filter = bool(stt_cfg.get("whisper_vad_filter", True))
+        self.initial_prompt = stt_cfg.get("initial_prompt", "") or None
         self.confidence_threshold = float(stt_cfg.get("confidence_threshold", 0.60))
         self.google_lang = stt_cfg.get("google_language", "id-ID")
         self.language = stt_cfg.get("language", "id")
@@ -96,19 +100,36 @@ class STTEngine:
         sample_rate: int = 16000,
         allow_fallback: bool = True,
     ) -> STTResult:
-        """Transkripsi satu segmen audio float32. Return hasil terbaik."""
+        """Transkripsi satu segmen audio float32. Return hasil terbaik.
+
+        Urutan engine mengikuti config `stt.primary` / `stt.fallback`:
+        - google -> whisper : Google dulu (akurat id-ID); Whisper bila offline.
+        - whisper -> google : Whisper dulu; Google bila ragu/gagal.
+        """
         if audio is None or len(audio) == 0:
             return STTResult(text="", confidence=0.0, engine="empty")
         if audio.ndim > 1:
             audio = audio[:, 0]
 
+        if self.primary == "google":
+            google = self._transcribe_google(audio, sample_rate)
+            if google.text:
+                return google
+            # Google offline / tidak mengenali -> cadangan Whisper
+            whisper = self._transcribe_whisper(audio, sample_rate)
+            if whisper.text:
+                log.info("Google kosong -> pakai Whisper (conf=%.2f)", whisper.confidence)
+                return whisper
+            return google or whisper
+
+        # ---- mode whisper primary (default lama) ----
         primary = self._transcribe_whisper(audio, sample_rate)
 
         if primary.text and primary.confidence >= self.confidence_threshold:
             return primary
 
         # ---- Whisper ragu / gagal: coba Google sebagai fallback ----
-        if allow_fallback:
+        if allow_fallback and self.fallback == "google":
             fallback = self._transcribe_google(audio, sample_rate)
             if primary.text and fallback.text:
                 better = primary if primary.confidence >= fallback.confidence else fallback
@@ -133,6 +154,8 @@ class STTEngine:
                 language=self.language,
                 beam_size=self.beam_size,
                 condition_on_previous_text=False,
+                vad_filter=self.whisper_vad_filter,
+                initial_prompt=self.initial_prompt,
             )
             texts: list[str] = []
             logprobs: list[float] = []

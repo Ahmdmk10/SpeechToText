@@ -11,7 +11,9 @@ audio:
 
 noise:
   highpass_cutoff: 80          # Hz - buang dengung mesin/AC/getaran
-  max_gate_strength: 0.85      # kekuatan anti-noise maksimum saat ramai
+  # Spectral gate terlalu agresif (0.85) membuang konsonan halus -> turunkan ke 0.65.
+  # Kuat ketika benar-benar ramai, lembut saat sepi (disesuaikan adaptif oleh SNR).
+  max_gate_strength: 0.65      # kekuatan anti-noise maksimum saat ramai
   min_gate_strength: 0.08      # kekuatan minimum saat sepi
   snr_quiet_db: 25.0           # dB - di atas ini = lingkungan sepi
   snr_noisy_db: 12.0           # dB - di bawah ini = lingkungan ramai
@@ -19,19 +21,25 @@ noise:
   noise_floor_percentile: 20
 
 vad:
-  margin_db: 12.0           # threshold = noise_floor + margin
-  min_speech_ms: 300
+  # margin 12 dB memotong awal kata yang pelan -> 8 dB agar ujaran utuh.
+  margin_db: 8.0
+  min_speech_ms: 500        # segmen < 0.5 dtk terlalu pendek utk Whisper -> naikkan
   silence_end_ms: 800       # diam 0.8 detik -> segmen selesai
   max_segment_ms: 15000     # paksa potong jika bicara sangat panjang
 
 stt:
-  primary: whisper
-  whisper_model: small      # tiny | base | small | medium
+  # GOOGLE PRIMARY: paling akurat utk Bahasa Indonesia saat online.
+  # Whisper tetap aktif sebagai cadangan offline / saat Google gagal.
+  primary: google
+  fallback: whisper
+  whisper_model: small      # tiny | base | small | medium | large-v3
   whisper_device: auto      # auto | cpu | cuda
   whisper_threads: 4
   whisper_beam_size: 5
-  fallback: google          # google (butuh internet)
-  confidence_threshold: 0.60  # jika Whisper ragu di bawah ini -> coba Google
+  whisper_vad_filter: true  # lewati bagian non-bicara dalam segmen (cegah salah dengar)
+  # Konteks kosakata Indonesia -> kurangi salah dengar kata umum perintah.
+  initial_prompt: "Jadwal, rapat, meeting, catatan, besok, lusa, Senin, Selasa, Rabu, Kamis, Jumat, Sabtu, Minggu, jam, pukul, pagi, siang, sore, malam, kantor, rumah, tambah, hapus, tampilkan."
+  confidence_threshold: 0.50  # dipakai saat mode 'whisper' primer (google primer langsung dipakai)
   google_language: id-ID
 
 tts:
